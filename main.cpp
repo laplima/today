@@ -268,8 +268,11 @@ void chronometer(const Activity& a)
 				auto p = fork();
 				if (p==0) {
 #ifdef __APPLE__
-					execl("/usr/bin/afplay", "afplay",
-						"/Users/laplima/Music/Sounds/pop.mp3", nullptr);
+					fs::path sound_file = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Media Keys.aif";
+					if (fs::exists(sound_file))
+						execl("/usr/bin/afplay", "afplay",
+							sound_file.c_str(), nullptr);
+							// "/Users/laplima/Music/Sounds/pop.mp3", nullptr);
 #endif
 					// std::println(stderr, "tic failed! {}", error);
 					_exit(1); // just in case - avoids flushing stdio
