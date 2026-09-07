@@ -7,7 +7,7 @@
 			"description": "Use this preset to compile.",
 			"inherits": "ci-default",
 			"cacheVariables": {
-				"CMAKE_PREFIX_PATH": "$env{COLIBRY}/lib/cmake"
+				"CMAKE_PREFIX_PATH": "$env{COLIBRY}/lib/cmake;$env{COLIBRY}/lib64/cmake"
 			}
 		}
 	]
