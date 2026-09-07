@@ -246,7 +246,7 @@ void chronometer(const Activity& a)
 	while (chronometer_on) {
 		auto d = duration_cast<Unit_t>(Clock::now() - start_chono).count();
 
-		println("{}", format(std::dynamic_format("\u250C{0:\u2500^{1}}\u2510"), "", 10));
+		println("{}", std::format(std::dynamic_format("\u250C{0:\u2500^{1}}\u2510"), "", 10));
 		std::print("\u2502 "); // |
 
 		std::print("{}", co::EscapedText{co::fg(co::color::green), sec_to_str(d+count)});
@@ -258,7 +258,7 @@ void chronometer(const Activity& a)
 			sec_to_str(d)});
 
 		std::println(" \u2502");
-		println("{}", format(std::dynamic_format("\u2514{0:\u2500^{1}}\u2518"), "", 10));
+		println("{}", std::format(std::dynamic_format("\u2514{0:\u2500^{1}}\u2518"), "", 10));
 
 		// beep
 		auto sec = d%60;
@@ -437,14 +437,14 @@ std::string box(const std::string& title, const co::TextStyle& style)
 
 	std::string out;
 
-	out = format(std::dynamic_format("\u250C{0:\u2500^{1}}\u2510\n"), "", wid);
+	out = std::format(std::dynamic_format("\u250C{0:\u2500^{1}}\u2510\n"), "", wid);
 	for (const auto& l : lines) {
 		out += "\u2502";
 		out += co::EscapedText{style,
-			format(std::dynamic_format("{0: ^{1}}"), l, wid)};
+			std::format(std::dynamic_format("{0: ^{1}}"), l, wid)};
 		out += "\u2502\n";
 	}
-	out += format(std::dynamic_format("\u2514{0:\u2500^{1}}\u2518"), "", wid);
+	out += std::format(std::dynamic_format("\u2514{0:\u2500^{1}}\u2518"), "", wid);
 
 	return out;
 }
