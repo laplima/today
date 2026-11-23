@@ -13,6 +13,14 @@
 			"working_dir": "$project_path/build",
 			"shell_cmd": "cmake --build .",
 			// "interactive": true
+		},
+		{
+			"name": "Clean and build Today",
+			"cmd": [ "cmake", "--build", "build", "--clean-first" ]
+		},
+		{
+			"name": "Refresh CMake for Today",
+			"cmd": [ "cmake", "--preset=default", "--fresh" ]
 		}
 	]
 }

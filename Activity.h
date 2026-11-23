@@ -100,12 +100,14 @@ public:
 	size_t add(const std::string& a, bool prepend=false);	// return index
 	Activity_ptr remove(int i);
 	Activity_ptr remove_current();
+	void rearrange(const std::vector<int>& order);
 	[[nodiscard]] std::optional<int> find(const std::string& a) const;
 	[[nodiscard]] const Activity& operator[](int i) const;
 	[[nodiscard]] Activity& operator[](int i);
 	[[nodiscard]] const Activity& current() const;
 	[[nodiscard]] Activity& current();
 	[[nodiscard]] auto size() const { return activities_.size(); }
+
 	[[nodiscard]] bool empty() const { return activities_.empty(); }
 	[[nodiscard]] bool running() const;
 	[[nodiscard]] bool is_valid(int i) const;

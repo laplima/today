@@ -145,6 +145,21 @@ Activity_ptr Activities::remove_current()
 	return remove(0);
 }
 
+void Activities::rearrange(const std::vector<int>& order)
+{
+	// build new vector, removing from activities_
+	vector<Activity_ptr> new_order;
+	for (int i : order)
+		if (is_valid(i) && activities_.at(i))
+			new_order.emplace_back(std::move(activities_.at(i)));
+	// add remaining at the end
+	for (Activity_ptr& a : activities_)
+		if (a)
+			new_order.emplace_back(std::move(a));
+	// replace vector of activities
+	activities_ = std::move(new_order);
+}
+
 optional<int> Activities::find(const std::string& a) const
 {
 	for (int i=0; i<size(); ++i)

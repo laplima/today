@@ -5,6 +5,7 @@
 //
 
 #include <algorithm>
+#include <initializer_list>
 #include <chrono>
 #include <colors.h>
 #include <print>
@@ -19,12 +20,15 @@
 #include <atomic>
 #include <fstream>
 #include <filesystem>
+#include <regex>
 #include <nlohmann/json.hpp>
 #include <colibry/TextTools.h>
 #include "Activity.h"
 
 using namespace std::chrono;
 using json = nlohmann::json;
+using std::string;
+using std::string_view;
 namespace fs = std::filesystem;
 namespace co = colibry;
 
@@ -36,15 +40,21 @@ enum class SelectionType : char {
 	resumelast,
 	newactivity,
 	delactivity,
+	customsort,
 	exit
 };
 
 struct Selection {
-	explicit Selection(SelectionType t) : type{t} {}
-	Selection(SelectionType t, int v) : type{t}, value{v} {}
+	Selection(SelectionType t) : type{t} {}
+	Selection(SelectionType t, std::initializer_list<int> lst) : type{t} {
+		vals.insert(vals.begin(), lst.begin(), lst.end()); }
+	template<typename I>
+	Selection(SelectionType t, I begin, I end) : type{t}, vals{begin,end} {}
+
 	operator SelectionType() const { return type; }
+
  	SelectionType type = SelectionType::none;
- 	int value = 0;
+ 	std::vector<int> vals;
 };
 
 fs::path make_dbpath(const fs::path& file_name);
@@ -62,6 +72,7 @@ Selection select_activity(const Activities& activities);
 bool read_db(const fs::path& p, Activities& activities);
 bool save_db(const fs::path& p, const Activities& activities);
 std::vector<std::string_view> split(std::string_view s, char t);
+std::vector<std::string> split2(const std::string& input, const std::string& exp);
 std::string box(const std::string& title,
 	const co::TextStyle& style=co::TextStyle{});
 
@@ -102,55 +113,70 @@ int main(int argc, char* argv[])
 		read_new_activities(activities);
 
 	auto selection = select_activity(activities);
-	while (!activities.empty()) {
+	bool quit = false;
+	while (!activities.empty() && not quit) {
 
-		if (selection == SelectionType::exit) break;	// exit
-		if (selection == SelectionType::resumelast) {
-			// resume last activity
-			selection = Selection{SelectionType::nextactivity, 0};
-		} else if (selection == SelectionType::delactivity) {
-			// delete activity
-			auto del = activities.remove(selection.value);
-			del->end();
-			println("\n{}", *del);
-			completed_activities.push(std::move(del));
-			if (activities.empty()) break;
-		} else if (selection == SelectionType::newactivity) {
-			// new activity
-			println();
-			read_new_activities(activities);
-		}
+		switch(selection) {
+			using enum SelectionType;
+			case none:
+				break;
+			case resumelast:
+				// resume last activity
+				selection = Selection{SelectionType::nextactivity, {0}};
+			case nextactivity: {
+				// start next activity
+				activities.start(selection.vals.at(0));
+				auto& curr = activities.current();
+				println("\n{} (created)", fmt_localtime("%d/%m/%Y-%H:%M", curr.time_created()));
+				if (Clock::to_time_t(curr.time_stopped()) != 0)
+					println("{} (last stopped)",
+						fmt_localtime("%d/%m/%Y-%H:%M", curr.time_stopped()));
 
-		if (selection == SelectionType::nextactivity) {
-			// start next activity
-			activities.start(selection.value);
-			auto& curr = activities.current();
-			println("\n{} (created)", fmt_localtime("%d/%m/%Y-%H:%M", curr.time_created()));
-			if (Clock::to_time_t(curr.time_stopped()) != 0)
-				println("{} (last stopped)",
-					fmt_localtime("%d/%m/%Y-%H:%M", curr.time_stopped()));
+				println("{}", box(
+					curr.name(),
+					co::fg(co::terminal_color::yellow) | co::emphasis::bold));
 
-			println("{}", box(
-				curr.name(),
-				co::fg(co::terminal_color::yellow) | co::emphasis::bold));
+				chronometer(curr);
 
-			chronometer(curr);
+				activities.stop();
 
-			activities.stop();
-
-			string the_name = colibry::EscapedText{co::emphasis::bold, curr.name()};
-			auto resp = input(format("\n\n   \nIs \"{}\" completed? ", the_name));
-			if (resp.starts_with("y") || resp.starts_with("Y")) {
-				// complete current activity
-				auto old = activities.remove(0);
-				old->end();
-				println("\n{}", *old);
-				completed_activities.push(std::move(old));
-				if (activities.empty()) break;
+				string the_name = colibry::EscapedText{co::emphasis::bold, curr.name()};
+				auto resp = input(format("\n\n   \nIs \"{}\" completed? ", the_name));
+				if (resp.starts_with("y") || resp.starts_with("Y")) {
+					// complete current activity
+					auto old = activities.remove(0);
+					old->end();
+					println("\n{}", *old);
+					completed_activities.push(std::move(old));
+					if (activities.empty()) quit = true;
+				}
 			}
+			break;
+			case newactivity:
+				// new activity
+				println();
+				read_new_activities(activities);
+				break;
+			case delactivity: {
+					// delete activity
+					auto del = activities.remove(selection.vals.at(0));
+					del->end();
+					println("\n{}", *del);
+					completed_activities.push(std::move(del));
+					if (activities.empty()) quit = true;
+				}
+				break;
+			case customsort:
+				activities.rearrange(selection.vals);
+				println("sorted");
+				break;
+			case exit:
+				quit = true;
+				break;
 		}
 
-		selection = select_activity(activities);
+		if (!quit)
+			selection = select_activity(activities);
 	}
 
 	println();
@@ -302,30 +328,46 @@ void read_new_activities(Activities& acts)
 {
 	auto a = input("New activity: ");
 	while (!a.empty()) {
-		acts.add(a, true);
+		acts.add(a);	// to prepend: add(a,true)
 		a = input("New activity: ");
 	}
 }
 
+/**
+ * @brief      Read user input and return type + parameters
+ *
+ * @param[in]  activities  The activities
+ *
+ * @return     Type + vector of ints (parameters)
+ */
+
 Selection select_activity(const Activities& activities)
 {
 	list_activities(activities);
-	auto istr = input("[#] [ENTER] [n]ew [d]elete e[x]it: ");
+	auto istr = input("[#] [ENTER] [n]ew [d]elete [s]ort e[x]it: ");
 	if (istr.empty())
-		return Selection{SelectionType::resumelast};
-	if (istr.starts_with("n"))
-		return Selection{SelectionType::newactivity};
-	if (istr.starts_with("d")) {
+		return {SelectionType::resumelast};
+	if (istr.starts_with('n'))
+		return {SelectionType::newactivity};
+	if (istr.starts_with('d')) {
 		auto s = istr.substr(1).empty() ? 0 : stoi(istr.substr(1));
-		return Selection(SelectionType::delactivity, s - 1);
+		return {SelectionType::delactivity, {s - 1} };
 	}
-	if (istr.starts_with("x"))
-		return Selection{SelectionType::exit};
+	if (istr.starts_with('x'))
+		return {SelectionType::exit};
+	if (istr.starts_with('s')) {
+		// custom sort
+		auto v = split2(istr.substr(1), ",");
+		std::vector<int> vi;
+		for (const string& s : v)
+			vi.push_back(std::stoi(s)-1);
+		return {SelectionType::customsort, vi.begin(), vi.end()};
+	}
 
 	try {
 	    auto i = std::clamp(stoi(istr) - 1, 0,
 	                        static_cast<int>(activities.size()) - 1);
-	    return Selection{SelectionType::nextactivity, i};
+	    return Selection{SelectionType::nextactivity, {i}};
 	} catch (const std::exception&) {
 	    return Selection{SelectionType::none};
 	}
@@ -424,6 +466,14 @@ std::vector<std::string_view> split(std::string_view s, char t)
 	}
 	v.emplace_back(s.substr(p0));
 	return v;
+}
+
+std::vector<std::string> split2(const std::string& input, const std::string& exp)
+{
+	std::regex re{exp}; //
+	std::sregex_token_iterator first{std::begin(input), std::end(input), re, -1};
+    std::sregex_token_iterator last;
+    return {first, last};
 }
 
 std::string box(const std::string& title, const co::TextStyle& style)
