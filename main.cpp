@@ -4,6 +4,7 @@
 // All rights reserved.
 //
 
+#include <TextStyle.h>
 #include <algorithm>
 #include <initializer_list>
 #include <chrono>
@@ -15,14 +16,15 @@
 #include <csignal>
 #include <sys/wait.h>
 #include <cstdlib>
-#include <unistd.h>		// sleep better than this_thread::sleep_for()
+#include <unistd.h>		// sleep is better than this_thread::sleep_for()
 #include <stack>
 #include <atomic>
 #include <fstream>
 #include <filesystem>
 #include <regex>
 #include <nlohmann/json.hpp>
-#include <colibry/TextTools.h>
+#include <colibry/text_tools.h>
+#include <colibry/escaped_text.h>
 #include "Activity.h"
 
 using namespace std::chrono;
@@ -36,11 +38,13 @@ const fs::path actfile = "activities.json";
 
 enum class SelectionType : char {
 	none,
+	help,
 	nextactivity,
 	resumelast,
 	newactivity,
 	delactivity,
-	customsort,
+	rearrange,
+	postpone,
 	exit
 };
 
@@ -120,6 +124,16 @@ int main(int argc, char* argv[])
 			using enum SelectionType;
 			case none:
 				break;
+			case help:
+				println(R"(
+    [#]      start activity
+    [ENTER]  start first activity
+    n        insert new activities
+    d        delete activity (e.g. d2)
+    r        rearrange activities (e.g. r3,2,1)
+    p        postpone activity (e.g. p2)
+    x        exit program)");
+				break;
 			case resumelast:
 				// resume last activity
 				selection = Selection{SelectionType::nextactivity, {0}};
@@ -166,9 +180,12 @@ int main(int argc, char* argv[])
 					if (activities.empty()) quit = true;
 				}
 				break;
-			case customsort:
+			case rearrange:
 				activities.rearrange(selection.vals);
-				println("sorted");
+				break;
+			case postpone:
+				// toggle postpone
+				activities[selection.vals[0]].toggle_postpone();
 				break;
 			case exit:
 				quit = true;
@@ -316,11 +333,17 @@ void list_activities(const Activities& acts)
 {
 	using std::println;
 	println();
-	for (int i=0; i<acts.size(); ++i)
+	for (int i=0; i<acts.size(); ++i) {
+		string a = std::format("{}", acts[i].name());
 		if (acts[i].started())
-			println("({}) {}", i+1, acts[i].name());
+			a = std::format("({}) {}", i+1, a);
 		else
-			println("[{}] {}", i+1, acts[i].name());
+			a = std::format("[{}] {}", i+1, a);
+		if (acts[i].postponed())
+			println("{}", colibry::EscapedText{colibry::emphasis::faint, a});
+		else
+			println("{}",a);
+	}
 	println();
 }
 
@@ -344,24 +367,34 @@ void read_new_activities(Activities& acts)
 Selection select_activity(const Activities& activities)
 {
 	list_activities(activities);
-	auto istr = input("[#] [ENTER] [n]ew [d]elete [s]ort e[x]it: ");
+	// auto istr = input("[#] [ENTER] [n]ew [d]elete [s]ort [p]ostpone e[x]it: ");
+	auto istr = input("> ");
+
 	if (istr.empty())
 		return {SelectionType::resumelast};
-	if (istr.starts_with('n'))
+	auto get_index = [](const string& s) {
+		return s.substr(1).empty() ? 0 : stoi(s.substr(1)) - 1;
+	};
+
+	switch (istr.at(0)) {
+	case 'h':
+		return {SelectionType::help};
+	case 'n':
 		return {SelectionType::newactivity};
-	if (istr.starts_with('d')) {
-		auto s = istr.substr(1).empty() ? 0 : stoi(istr.substr(1));
-		return {SelectionType::delactivity, {s - 1} };
-	}
-	if (istr.starts_with('x'))
+	case 'd':
+		return {SelectionType::delactivity, {get_index(istr)} };
+	case 'x':
 		return {SelectionType::exit};
-	if (istr.starts_with('s')) {
-		// custom sort
+	case 'r': {
+		// rearrange
 		auto v = split2(istr.substr(1), ",");
 		std::vector<int> vi;
 		for (const string& s : v)
 			vi.push_back(std::stoi(s)-1);
-		return {SelectionType::customsort, vi.begin(), vi.end()};
+		return {SelectionType::rearrange, vi.begin(), vi.end()}; }
+	case 'p':
+		// post-pone a single activity moving it to the bottom
+		return {SelectionType::postpone, {get_index(istr)}};
 	}
 
 	try {
@@ -411,7 +444,8 @@ void to_json(json& j, const Activity& a)
 		{"started", Clock::to_time_t(a.time_started())},
 		{"stopped", Clock::to_time_t(a.time_stopped())},
 		{"ended", Clock::to_time_t(a.time_ended())},
-		{"duration", a.duration().count()}
+		{"duration", a.duration().count()},
+		{"postponed", a.postponed()},
 	};
 	// add history
 	j["history"] = json::array();
@@ -443,6 +477,10 @@ void from_json(const json& j, Activity& a)
     long long d{};
     j.at("duration").get_to(d);
     a.duration(Unit_t{d});
+    bool postponed = false;
+    j.at("postponed").get_to(postponed);
+    if (postponed != a.postponed())
+    	a.toggle_postpone();
 
     // history
     for (const auto& h : j.at("history"))

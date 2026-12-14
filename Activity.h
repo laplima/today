@@ -9,7 +9,7 @@
 #include <memory>
 #include <list>
 #include <utility>
-#include <colibry/TextTools.h>
+#include <colibry/text_tools.h>
 
 using Clock  = std::chrono::system_clock;
 using Unit_t = std::chrono::seconds;
@@ -26,6 +26,8 @@ public:
 	void start();
 	void stop();
 	void end();
+	void toggle_postpone() { postponed_ = !postponed_; }
+	[[nodiscard]] bool postponed() const { return postponed_; }
 
 	// getters/setters
 	[[nodiscard]] const std::string& name() const { return name_; }
@@ -56,6 +58,8 @@ private:
 	bool running_ = false;
 
 	std::list<std::pair<Time_t,Time_t>> history_;	// history of running intervals
+
+	bool postponed_ = false;
 };
 
 std::string sec_to_str(unsigned int secs); // seconds to XX:XX:XX

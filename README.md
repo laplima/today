@@ -1,16 +1,21 @@
 # TODAY
 
-This app tracks your daily tasks and helps you manage your time efficiently.
+This app keeps track of your daily tasks and helps you manage your time efficiently.
 
 Type in all the tasks you have for **today**. Choose a task to execute and type CTRL-C to pause it, mark it as finished, or switch to another task. A report of completed tasks is saved in your "home" directory.
 
-![today](images/today.png)
+<img src="images/today2.png" alt="today" style="zoom:40%;" />
 
-* `#` –  Type the number of the activity to start it.
-* `ENTER` starts the first activity. 
-* Type `n` to enter new activities. 
-* Type `d` and the number of the activity to delete it (for instance, `d2` deletes task 2 in the list). 
-* Type `x` to exit the application (incompleted tasks are automatically saved).
+| Input     | Description                                                  | Example  |
+| --------- | ------------------------------------------------------------ | -------- |
+| `h`       | Shows help                                                   | `h`      |
+| `[#]`     | Type the number of the activity to start it.                 | `2`      |
+| `[ENTER]` | Starts the first activity.                                   |          |
+| `n`       | Type `n` to enter new activities.                            | `n`      |
+| `d`       | Type `d` followed by the number of the activity to delete.   | `d2`     |
+| `r`       | Type `r` followed by a list of activity indexes to rearrange the activities. Activity numbers that were not specified in the list will remain at the end in their original order. | `r3,2,1` |
+| `p`       | Toggle postpone status (i.e., dimm) of a given activity.     | `p2`     |
+| `x `      | Type `x` to exit the application (incompleted tasks are automatically saved). |          |
 
 ## Features
 
@@ -55,4 +60,6 @@ The activity list will be saved in the file `activities.json` located at `~/Libr
 
 ## Author
 
-Copyright (C) 2025-26 by Luiz A. de P. Lima Jr.
+Copyright (C) 2025-26 by Luiz A. de P. Lima Jr. 
+
+luiz@laplima.net
